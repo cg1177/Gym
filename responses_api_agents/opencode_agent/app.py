@@ -412,6 +412,7 @@ fi
 """
     # Resolve symlinks like realpath -m: storage roots need not exist yet.
     # With allow_root, a workdir of / may hold the runtime and session storage (images without a WORKDIR).
+    # Quote the trailing slash with the path so the literal prefix for / is nonempty in Bash and dash.
     validate_paths = """resolve() {
     if [ -e "$1" ]; then (cd -P "$1" && pwd -P); else
         parent=${1%/*}
@@ -423,8 +424,8 @@ workdir=$(resolve "$1")
 shift
 for root in "$@"; do
     root=$(resolve "$root")
-    case "$root/" in "${workdir%/}"/*) [ "$allow_root" = 1 ] && [ "$workdir" = / ] || overlap=1 ;; esac
-    case "$workdir/" in "${root%/}"/*) overlap=1 ;; esac
+    case "$root/" in "${workdir%/}/"*) [ "$allow_root" = 1 ] && [ "$workdir" = / ] || overlap=1 ;; esac
+    case "$workdir/" in "${root%/}/"*) overlap=1 ;; esac
 done
 [ -z "${overlap-}" ] || { echo 'OpenCode runtime/session storage overlaps the task workdir' >&2; exit 1; }
 """
@@ -465,8 +466,8 @@ _CHECK_PLUGIN_DIRECTORIES = _CHECK_PLUGIN_FILES.replace('[ -f "$path" ]', '[ -d 
 # Runs after the prepare step's path checks, whose resolve() and workdir it uses: exits non-zero when the owner's export
 # directory "$1" resolves to the task workdir, a folder inside it, or one above it.
 _CHECK_EXPORT_DIR = """export_dir=$(resolve "$1")
-case "$export_dir/" in "${workdir%/}"/*) overlap=1 ;; esac
-case "$workdir/" in "${export_dir%/}"/*) overlap=1 ;; esac
+case "$export_dir/" in "${workdir%/}/"*) overlap=1 ;; esac
+case "$workdir/" in "${export_dir%/}/"*) overlap=1 ;; esac
 [ -z "${overlap-}" ] || { echo 'OpenCode export_dir overlaps the task workdir' >&2; exit 1; }
 """
 

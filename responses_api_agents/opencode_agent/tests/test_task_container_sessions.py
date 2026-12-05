@@ -153,22 +153,53 @@ async def test_root_workdir_setting_still_rejects_adapter_storage(setup, workdir
     sandbox.exec.assert_not_awaited()
 
 
+@pytest.fixture(params=["sh", "bash", "dash"])
+def sandbox_shell(request):
+    shell = shutil.which(request.param)
+    if shell is None:
+        pytest.skip(f"{request.param} is unavailable")
+    return shell
+
+
 @pytest.mark.parametrize("allow_root", [False, True])
-def test_resolved_root_workdir_check(tmp_path, allow_root):
+def test_resolved_root_workdir_check(tmp_path, allow_root, sandbox_shell):
     sessions, runtime = tmp_path / "sessions", tmp_path / "runtime"
 
-    def prepare(workdir):
-        command = _sandbox_prepare_command(workdir, str(sessions / "x"), str(runtime), allow_root=allow_root)
-        return subprocess.run(["sh", "-c", command], capture_output=True, text=True)
+    def prepare(workdir, runtime_dir=runtime):
+        command = _sandbox_prepare_command(workdir, str(sessions / "x"), str(runtime_dir), allow_root=allow_root)
+        return subprocess.run([sandbox_shell, "-c", command], capture_output=True, text=True, timeout=30)
 
     checked = prepare("/")
     assert (checked.returncode == 0) is allow_root, checked.stderr
+    if not allow_root:
+        assert "runtime/session storage overlaps the task workdir" in checked.stderr
+
+    task = tmp_path / "task"
+    task.mkdir()
+    root_storage = prepare(str(task), runtime_dir="/")
+    assert root_storage.returncode != 0
+    assert "runtime/session storage overlaps the task workdir" in root_storage.stderr
     # A storage path that holds the workdir is rejected either way.
     workdir = sessions / "task"
     workdir.mkdir(parents=True)
     held = prepare(str(workdir))
     assert held.returncode != 0
     assert "overlaps the task workdir" in held.stderr
+
+
+@pytest.mark.parametrize("root_workdir", [False, True])
+def test_resolved_export_root_overlap(tmp_path, root_workdir, sandbox_shell):
+    task = tmp_path / "task"
+    task.mkdir()
+    workdir, export_dir = ("/", str(task)) if root_workdir else (str(task), "/")
+    session = tmp_path / "sessions" / "x"
+    command = _sandbox_prepare_command(
+        workdir, str(session), str(tmp_path / "runtime"), allow_root=True, export_dir=export_dir
+    )
+    checked = subprocess.run([sandbox_shell, "-c", command], capture_output=True, text=True, timeout=30)
+    assert checked.returncode != 0
+    assert "OpenCode export_dir overlaps the task workdir" in checked.stderr
+    assert not session.exists()
 
 
 @pytest.mark.parametrize(
