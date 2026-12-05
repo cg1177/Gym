@@ -18,9 +18,9 @@ import pytest
 from responses_api_agents.pi_agent import setup_pi as setup
 
 
-def _executable(path: Path, body: str) -> None:
+def _executable(path: Path, body: str, *, interpreter: str = "/bin/sh") -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("#!/bin/sh\n" + body)
+    path.write_text(f"#!{interpreter}\n{body}")
     path.chmod(0o755)
 
 
@@ -114,7 +114,11 @@ def test_local_setup_checks_a_pi_found_in_local_bin(host: Path) -> None:
 
 
 def test_local_setup_reports_what_a_failing_version_command_printed(host: Path) -> None:
-    _executable(host / "system" / "pi", "echo 1.5.2\necho 'cannot load' >&2\nexit 1")
+    _executable(
+        host / "system" / "pi",
+        "import sys\nprint('1.5.2')\nprint('cannot load', file=sys.stderr)\nsys.exit(1)\n",
+        interpreter=sys.executable,
+    )
     with pytest.raises(RuntimeError, match=r"Got: 1\.5\.2 \(exit code 1\); stderr: cannot load"):
         setup.ensure_pi("1.5.2")
 
