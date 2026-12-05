@@ -151,13 +151,16 @@ def test_pinned_cli_incomplete_stream_retries_preserve_usage_gaps(tmp_path: Path
         native = activated.json()
         assert native["status"] == ("completed" if recover else "incomplete")
         assert native["error"] is None
-        if not recover:
+        if recover:
+            assert native["usage"]["total_tokens"] == 10
+            assert native["usage"]["total_tokens"] < sum(response["usage"]["total_tokens"] for _ in requests)
+            # The fake backend omitted both details; CLI zeros cannot prove known zero usage.
+            assert native["usage"]["input_tokens_details"]["cached_tokens"] is None
+            assert native["usage"]["output_tokens_details"]["reasoning_tokens"] is None
+        else:
             assert native["incomplete_details"]["reason"] == "max_output_tokens"
-        assert native["usage"]["total_tokens"] == (10 if recover else 0)
-        assert native["usage"]["total_tokens"] < sum(response["usage"]["total_tokens"] for _ in requests)
-        # The fake backend omitted both details; CLI zeros cannot prove known zero usage.
-        assert native["usage"]["input_tokens_details"]["cached_tokens"] is None
-        assert native["usage"]["output_tokens_details"]["reasoning_tokens"] is None
+            # No turn completed, so none of the six attempts reported an attributable total.
+            assert native["usage"] is None
         closed = client.post("/v1/agent_sessions/close", json=close_body(session_id)).json()
         assert "partial_model_usage_unavailable" in {gap["code"] for gap in closed["agent_observations"]["gaps"]}
 
