@@ -46,3 +46,7 @@ RUN --mount=type=bind,target=/tmp/harness-runtimes-context \
     && rm -rf /tmp/codex-version-home \
     && touch "$R/pi/ready" "$R/codex/ready" \
     && bash -lc 'command -v ffmpeg ffprobe' > /dev/null
+
+# The base's OpenCode stays available to the existing 1.17.11 configurations.
+RUN --mount=type=bind,target=/tmp/harness-runtimes-context \
+    /bin/bash /tmp/harness-runtimes-context/install-opencode.sh /tmp/harness-runtimes-context
