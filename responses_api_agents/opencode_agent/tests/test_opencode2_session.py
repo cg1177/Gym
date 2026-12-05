@@ -628,8 +628,8 @@ for (const name of ["session.context", "session.compaction"]) {
 }
 
 const headers = []
-for (const kind of ["primary", "primary", "compaction"]) {
-  const event = { sessionID: "ses_1", kind, headers: { "x-session-id": "upstream" } }
+for (const kind of ["primary", "primary", "compaction", "title", "generate"]) {
+  const event = { sessionID: "ses_1", agent: "build", kind, headers: { "x-session-id": "upstream" } }
   for (const callback of hooks["session.model.request"]) await callback(event)
   headers.push(event.headers)
 }
@@ -637,7 +637,7 @@ result.headers = headers
 steps.push({ type: "session.step.started", data: { sessionID: "ses_1", assistantMessageID: "msg_1" } })
 wake?.()
 await new Promise((resolve) => setTimeout(resolve, 50))
-const next = { sessionID: "ses_1", kind: "primary", headers: {} }
+const next = { sessionID: "ses_1", agent: "build", kind: "primary", headers: {} }
 for (const callback of hooks["session.model.request"]) await callback(next)
 result.nextLabel = next.headers["X-OpenCode-Assistant-Message-Id"]
 result.labels = readFileSync(options.labelFile, "utf8").trim().split("\\n").map((line) => JSON.parse(line))
@@ -699,11 +699,14 @@ def test_the_plugin_registers_its_hooks_and_acts_on_them(tmp_path):
     # Only tools offered outside Code Mode remain: OpenCode's own tools and the MCP grants.
     assert result["tools"] == ["shell", "weather_forecast"]
     assert result["sampled"] == [{"maxOutputTokens": 9, "temperature": 0.25, "topP": 0.5}] * 2
-    first, second, compaction = result["headers"]
+    assert [headers["X-NeMo-Gym-OpenCode-Agent"] for headers in result["headers"]] == [
+        "build", "build", "compaction", "title", "generate"
+    ]
+    first, second, compaction, title, generated = result["headers"]
     assert first["X-Session-Id"] == "agent-session:activation-2:ses_1" and "x-session-id" not in first
     # Retries before the step starts reuse the label; compaction calls carry none.
     assert first["X-OpenCode-Assistant-Message-Id"] == second["X-OpenCode-Assistant-Message-Id"]
-    assert "X-OpenCode-Assistant-Message-Id" not in compaction
+    assert all("X-OpenCode-Assistant-Message-Id" not in headers for headers in (compaction, title, generated))
     assert result["labels"] == [
         {"label": first["X-OpenCode-Assistant-Message-Id"], "session": "ses_1", "message": "msg_1"}
     ]

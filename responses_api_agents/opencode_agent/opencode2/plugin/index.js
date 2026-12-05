@@ -125,6 +125,8 @@ export default {
         if (name.toLowerCase() === "x-session-id") delete event.headers[name]
       }
       event.headers["X-Session-Id"] = prefix + event.sessionID
+      // OpenCode 2 keeps the session agent on auxiliary calls. The model server needs their role for compaction capture.
+      event.headers["X-NeMo-Gym-OpenCode-Agent"] = event.kind === "primary" ? event.agent : event.kind
       // Compaction and title calls have no assistant message of their own; never guess one.
       if (!options.labelFile || event.kind !== "primary") return
       let label = labels.get(event.sessionID)
